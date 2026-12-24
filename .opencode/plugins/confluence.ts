@@ -3,6 +3,17 @@ import { Plugin } from "@opencode/plugin"
 const ALLOWED_SPACE_KEY = "~7120207a640273c6534b91aae9c20498205e88"
 const ALLOWED_PARENT_PAGE_ID = "622594"
 
+async function assertConfluencePermission(ctx: any, context: any, action: string): Promise<void> {
+    await ctx.permission.assert({
+        sessionID: context.sessionID,
+        agent: context.agent,
+        source: { type: "tool", messageID: context.messageID, id: context.id },
+        action,
+        resources: ["*"],
+        save: ["*"]
+    })
+}
+
 function confluenceEnv() {
     const baseUrl = process.env.CONFLUENCE_URL?.replace(/\/+$/, "")
     const email = process.env.CONFLUENCE_EMAIL
@@ -104,6 +115,7 @@ export default Plugin.define({
                 options: { codemode: true },
                 execute: async (input, context) => {
                     const { pageId } = input as { pageId: string }
+                    await assertConfluencePermission(ctx, context, "confluence_get_page")
                     const { baseUrl, auth } = confluenceEnv()
 
                     const response = await fetch(
@@ -166,6 +178,8 @@ export default Plugin.define({
                         title: string
                         htmlContent: string
                     }
+
+                    await assertConfluencePermission(ctx, context, "confluence_create_page")
 
                     if (spaceKey !== ALLOWED_SPACE_KEY || parentPageId !== ALLOWED_PARENT_PAGE_ID) {
                         throw new Error(

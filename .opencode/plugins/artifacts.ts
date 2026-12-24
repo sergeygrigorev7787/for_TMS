@@ -2,6 +2,24 @@ import { Plugin } from "@opencode/plugin"
 import * as fs from "node:fs/promises"
 import * as path from "node:path"
 
+async function assertArtifactPermission(
+    ctx: any,
+    context: any,
+    action: "read" | "edit",
+    runId: string,
+    fileName: string
+): Promise<void> {
+    const artifactPath = `artifacts/${runId}/${fileName}`
+    await ctx.permission.assert({
+        sessionID: context.sessionID,
+        agent: context.agent,
+        source: { type: "tool", messageID: context.messageID, id: context.id },
+        action,
+        resources: [artifactPath],
+        save: ["artifacts/**"]
+    })
+}
+
 function resolveArtifactPath(runId: string, fileName: string): { dirPath: string; filePath: string } {
     if (!/^[a-zA-Z0-9_-]+$/.test(runId)) {
         throw new Error(`Некорректный формат runId: ${runId}. Разрешены только латинские буквы, цифры, дефис и нижнее подчеркивание.`)
@@ -41,7 +59,7 @@ export default Plugin.define({
                     additionalProperties: false
                 },
                 options: { codemode: true },
-                execute: async (input) => {
+                execute: async (input, context) => {
                     const { runId, fileName, content } = input as {
                         runId: string
                         fileName: string
@@ -49,6 +67,7 @@ export default Plugin.define({
                     }
 
                     const { dirPath, filePath } = resolveArtifactPath(runId, fileName)
+                    await assertArtifactPermission(ctx, context, "edit", runId, fileName)
 
                     if (fileName.endsWith(".json")) {
                         try {
@@ -89,9 +108,10 @@ export default Plugin.define({
                     additionalProperties: false
                 },
                 options: { codemode: true },
-                execute: async (input) => {
+                execute: async (input, context) => {
                     const { runId, fileName } = input as { runId: string; fileName: string }
                     const { filePath } = resolveArtifactPath(runId, fileName)
+                    await assertArtifactPermission(ctx, context, "read", runId, fileName)
 
                     try {
                         const content = await fs.readFile(filePath, "utf-8")
@@ -130,9 +150,10 @@ export default Plugin.define({
                     additionalProperties: false
                 },
                 options: { codemode: true },
-                execute: async (input) => {
+                execute: async (input, context) => {
                     const { runId, fileName } = input as { runId: string; fileName: string }
                     const { filePath } = resolveArtifactPath(runId, fileName)
+                    await assertArtifactPermission(ctx, context, "read", runId, fileName)
 
                     try {
                         const stats = await fs.stat(filePath)

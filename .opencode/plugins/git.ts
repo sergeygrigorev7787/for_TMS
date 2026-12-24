@@ -57,6 +57,17 @@ const ALLOWED_PREFIXES = ["AGENTS.md", ".opencode/", "opencode.json", ".gitignor
 const RUN_ID_REGEX = /^\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}Z$/
 const MAX_STAGE = 4
 
+async function assertGitPermission(ctx: any, context: any, action: string): Promise<void> {
+    await ctx.permission.assert({
+        sessionID: context.sessionID,
+        agent: context.agent,
+        source: { type: "tool", messageID: context.messageID, id: context.id },
+        action,
+        resources: ["*"],
+        save: ["*"]
+    })
+}
+
 function validateRunId(runId: string): void {
     if (!RUN_ID_REGEX.test(runId)) {
         throw new Error(
@@ -204,7 +215,8 @@ export default Plugin.define({
                     additionalProperties: false
                 },
                 options: { codemode: true },
-                execute: async () => {
+                execute: async (_input, context) => {
+                    await assertGitPermission(ctx, context, "git_get_versioning_rules")
                     return { content: JSON.stringify(GIT_VERSIONING_RULES) }
                 }
             })
@@ -235,12 +247,13 @@ export default Plugin.define({
                     additionalProperties: false
                 },
                 options: { codemode: true },
-                execute: async (input) => {
+                execute: async (input, context) => {
                     const { runId, stage, summary } = input as {
                         runId: string
                         stage: number
                         summary: string
                     }
+                    await assertGitPermission(ctx, context, "git_commit_stage")
                     validateRunId(runId)
                     validateStage(stage)
                     const cleanSummary = validateSummary(summary)
@@ -323,8 +336,9 @@ export default Plugin.define({
                     additionalProperties: false
                 },
                 options: { codemode: true },
-                execute: async (input) => {
+                execute: async (input, context) => {
                     const { runId } = input as { runId: string }
+                    await assertGitPermission(ctx, context, "git_tag_run")
                     validateRunId(runId)
                     const cwd = process.cwd()
                     const branch = `run/${runId}`
