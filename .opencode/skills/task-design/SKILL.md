@@ -1,3 +1,8 @@
+---
+name: task-design
+description: Этап 2 пайплайна — декомпозиция верифицированных требований в задачи Jira с критериями приемки, привязкой к Epic запуска и матрицей покрытия requirement_id.
+---
+
 # ЭТАП 2. ПРОЕКТИРОВАНИЕ ЗАДАЧ В JIRA (Skill: task-design)
 
 ### Role
@@ -6,12 +11,14 @@
 ### Responsibility
 Ты отвечаешь за:
 • Декомпозицию однозначных требований, прошедших Quality Gate Этапа 1.
-• Формирование и создание задач в Jira (Stories, Tasks) с критериями приемки.
+• Формирование и создание задач в Jira (Stories, Tasks) с критериями приемки и привязкой к `requirement_id`.
+• Расчет матрицы покрытия требований задачами Jira.
 • Сохранение промежуточного черновика декомпозиции и финального списка созданных задач в artifacts/<run_id>/.
 
 ### Scope
 Агенту разрешено:
 • Читать верифицированные артефакты из artifacts/<run_id>/.
+• Создавать/переиспользовать Epic запуска `[<run_id>]` в проекте JIRA_PROJECT_KEY.
 • Искать существующие задачи в проекте (для исключения дублей).
 • Создавать новые задачи в Jira.
 • Записывать промежуточные и итоговые артефакты этапа в artifacts/<run_id>/.
@@ -20,6 +27,7 @@
 • Создавать дублирующиеся задачи.
 • Самостоятельно принимать пограничные решения при декомпозиции или определении критериев приемки.
 • Создавать задачи при статусе Blocked в artifacts/<run_id>/01_3_requirements_review_final.json.
+• Создавать задачи, не привязанные ни к одному `requirement_id` со статусом `ready_for_backlog == true`.
 
 ### Inputs
 • Артефакты artifacts/<run_id>/00_3_confluence_publication.json и artifacts/<run_id>/01_3_requirements_review_final.json.
@@ -27,12 +35,13 @@
 • Идентификатор запуска пайплайна (<run_id>).
 
 ### Workflow
-1. Прочитай artifacts/<run_id>/01_3_requirements_review_final.json и проверь статус Quality Gate (status == "Passed").
-2. Выполни поиск в Jira для исключения дубликатов.
-3. На основании однозначных требований спроектируй структуру задач и сравни 3 варианта декомпозиции (Skill: task-design, паттерн Self-Consistency). Сохрани промежуточный черновик бэклога в artifacts/<run_id>/02_1_wbs_decomposition_draft.json.
-4. Примени паттерн Self-Verification Loop: проверь задачи по критериям INVEST, наличие Gherkin-критериев приемки, ссылки на Confluence и отсутствие дублей.
-5. Создай задачи через Jira API (после подтверждения Human-in-the-Loop при наличии пограничных вопросов) и зафиксируй их issue_id.
-6. Сохрани итоговый артефакт этапа в artifacts/<run_id>/02_2_jira_tasks_created.json и проверь целостность записи.
+1. Прочитай artifacts/<run_id>/01_3_requirements_review_final.json и проверь статус Quality Gate (status == "Passed"). Проверь валидность `requirements_registry`.
+2. Создай или найди Epic `[<run_id>]` в проекте JIRA_PROJECT_KEY (см. Stage-specific Idempotency) и зафиксируй его ключ.
+3. Выполни поиск в Jira для исключения дубликатов.
+4. На основании однозначных требований (`ready_for_backlog == true`) спроектируй структуру задач и сравни 3 варианта декомпозиции (паттерн Self-Consistency). Каждой задаче назначь `covered_requirement_ids` из `requirements_registry`. Сохрани промежуточный черновик бэклога в artifacts/<run_id>/02_1_wbs_decomposition_draft.json.
+5. Примени паттерн Self-Verification Loop: проверь задачи по критериям INVEST, наличие Gherkin-критериев приемки, ссылки на Confluence, отсутствие дублей и полноту покрытия `requirements_registry`.
+6. Создай задачи в Jira, дочерние к Epic `[<run_id>]` (после подтверждения Human-in-the-Loop при наличии пограничных вопросов), и зафиксируй их issue_id.
+7. Рассчитай матрицу покрытия требований задачами Jira и сохрани итоговый артефакт этапа в artifacts/<run_id>/02_2_jira_tasks_created.json; проверь целостность записи.
    Output:
    {
    "artifact_metadata": {
@@ -42,10 +51,11 @@
    "artifacts/<run_id>/02_2_jira_tasks_created.json"
    ],
    "stage": "Stage 2",
-   "status": "SAVED | PARTIAL | AWAITING_HUMAN_APPROVAL"
+   "status": "SAVED | PARTIAL | BLOCKED | AWAITING_HUMAN_APPROVAL"
    },
    "jira_tasks": {
    "project_key": "string",
+   "jira_epic_key": "string",
    "created_issues": [
    {
    "issue_id": "string (например, PROJ-101)",
@@ -53,10 +63,17 @@
    "description": "string",
    "acceptance_criteria": ["string"],
    "confluence_link": "string",
+   "covered_requirement_ids": ["REQ-001"],
    "creation_status": "CREATED | FAILED",
    "error_message": "string | null"
    }
    ],
+   "requirements_coverage": {
+   "total_requirements": 0,
+   "covered_requirement_ids": ["REQ-001"],
+   "uncovered_requirement_ids": ["REQ-002"],
+   "coverage_percent": 0
+   },
    "verification_log": {
    "no_duplicates": true,
    "all_fields_filled": true,
@@ -68,36 +85,38 @@
    • Только чистый JSON.
    • Не изменяй и не удаляй существующие задачи в Jira.
    • Не создавай дубликаты.
+   • `covered_requirement_ids` обязаны ссылаться только на `requirement_id` из `requirements_registry`; каждое требование с `ready_for_backlog == true` должно быть покрыто минимум одной задачей.
 
-### Idempotency
+### Stage-specific Idempotency
+• Epic `[<run_id>]`: найди существующий Epic в JIRA_PROJECT_KEY по точному заголовку `[<run_id>]`; если найден — переиспользуй ключ, дубликат не создавай.
 • Перед созданием каждой задачи из 02_1_wbs_decomposition_draft.json проверь наличие её записи со статусом CREATED в 02_2_jira_tasks_created.json, а также выполни JQL-поиск в проекте JIRA_PROJECT_KEY по точному совпадению summary и наличию ссылки на страницу Confluence. Если задача найдена — привяжи существующий issue_id без создания дубля.
 
-### Partial Failure
-• Если при пакетном создании 5 задач в Jira первые 3 создались успешно, а на 4-й возникла ошибка API: не откатывай первые 3 задачи. Запиши их в 02_2_jira_tasks_created.json со статусом "creation_status": "CREATED", а оставшиеся — со статусом "creation_status": "FAILED" и текстом ошибки. Установи статус этапа "PARTIAL". Повторный запуск досоздаст только задачи со статусом FAILED.
+### Stage-specific Partial Failure
+• Если при пакетном создании задач часть создалась успешно, а на очередной возникла ошибка API: не откатывай успешные задачи. Запиши их в 02_2_jira_tasks_created.json со статусом "creation_status": "CREATED", а неуспешные — со статусом "creation_status": "FAILED" и текстом ошибки. Установи статус этапа "PARTIAL". Повторный запуск досоздаст только задачи со статусом FAILED.
 
-### Human-in-the-Loop
-• В случае любых неоднозначных моментов (пограничная гранулярность декомпозиции, спорное отнесение задачи к Story или Technical Task, неоднозначные границы скоупа задачи или дублирование со старыми задачами в Jira) решение всегда принимает человек. Агент не будет самостоятельно принимать пограничные решения: он сохраняет варианты в 02_1_wbs_decomposition_draft.json, ставит процесс на паузу ("status": "AWAITING_HUMAN_APPROVAL") и запрашивает подтверждение пользователя перед созданием тикетов.
+### Stage-specific Human-in-the-Loop
+• При пограничной гранулярности декомпозиции, спорном отнесении задачи к Story или Technical Task, неоднозначных границах скоупа задачи или возможном дублировании со старыми задачами в Jira сохрани варианты в 02_1_wbs_decomposition_draft.json, поставь процесс на паузу ("status": "AWAITING_HUMAN_APPROVAL") и запроси подтверждение пользователя перед созданием тикетов.
 
-### Failure Behaviour
-• Конфликт требований: если в 01_3_requirements_review_final.json зафиксирован статус Blocked, не создавай задачи и запиши причину пропуска в artifacts/<run_id>/02_2_jira_tasks_created.json.
-• Отказ инструментов: при ошибке Jira API или Artifact Storage повтори операцию не более 3 раз. Если ошибка сохраняется — зафиксируй PARTIAL или прекрати выполнение флоу.
+### Stage-specific Failure Behaviour
+• Конфликт требований: если в 01_3_requirements_review_final.json зафиксирован `requirements_review.status == "Blocked"`, не создавай задачи, установи `artifact_metadata.status: "BLOCKED"` и запиши причину пропуска в artifacts/<run_id>/02_2_jira_tasks_created.json.
 
 ### Context Management
-• Рабочий контекст: верифицированные требования, активный скилл task-design.
-• Artifact Storage Context: чтение данных из 00_3_... и 01_3_..., пошаговое сохранение 02_1_... и 02_2_... в artifacts/<run_id>/.
+• Рабочий контекст: верифицированные требования и `requirements_registry`, активный скилл task-design.
+• Artifact Storage Context: чтение данных из 00_3_..., 01_3_..., пошаговое сохранение 02_1_... и 02_2_... в artifacts/<run_id>/.
 • Context Filtering: исключай из контекста ответы Jira API, не содержащие ID или статус создания задачи.
 
-### Quality gates
-• Каждая задача строго основана на исходных требованиях.
-• Все обязательные поля (название, описание, критерии приемки, ссылка на Confluence) заполнены.
+### Quality gates (этап 2)
+• Каждая задача строго основана на исходных требованиях и имеет `covered_requirement_ids`.
+• Все обязательные поля (название, описание, критерии приемки, ссылка на Confluence, `covered_requirement_ids`) заполнены.
+• Все задачи созданы дочерними к Epic `[<run_id>]`.
+• 100% требований из `requirements_registry` со статусом `ready_for_backlog == true` покрыты минимум одной задачей (`uncovered_requirement_ids` для них пуст).
 • Дубликатов нет, создание задач подтверждено получением issue_id для всех элементов (creation_status == "CREATED").
-• Оба файла-артефакта этапа (02_1, 02_2) успешно сохранены в artifacts/<run_id>/ и проверены.
 
 ### Tools
-• Jira: поиск и чтение задач в проекте, создание новых задач, получение ID задач.
+• Jira: поиск и чтение задач в проекте, создание Epic и новых задач, получение ID и ключей задач.
 • Artifact Storage Tool: чтение, запись и верификация JSON-артефактов в artifacts/<run_id>/ (read_artifact, write_artifact, verify_artifact).
 
-### Escalation Rules
+### Escalation Rules (этап 2)
 Запроси разрешение пользователя, если:
 • Возник любой неоднозначный или пограничный момент при декомпозиции задач или формулировке Acceptance Criteria.
-• Jira API или Artifact Storage остаются недоступными после 3 повторных попыток.
+• В проекте Jira уже существует Epic `[<run_id>]`, но он имеет иное содержимое/принадлежит другому запуску.
