@@ -7,6 +7,12 @@ artifacts/
 # Логи
 *.log
 
+# Отчёты eval, сгенерированные фикстуры и кэш Python
+evals/reports/
+evals/fixtures/*/
+__pycache__/
+*.pyc
+
 # IDE
 .idea/
 *.iml

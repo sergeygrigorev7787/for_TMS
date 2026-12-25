@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "status": "NOT_MEASURED",
+  "model": "opencode/deepseek-v4.1-flash-free",
+  "dataset": "for_TMS_qa_pipeline_eval",
+  "dataset_version": "1.0.0",
+  "measured_at": null,
+  "cases": {},
+  "total": {
+    "tokens": {
+      "input": 0,
+      "output": 0,
+      "reasoning": 0,
+      "cache_read": 0,
+      "cache_write": 0
+    },
+    "cost_usd": 0.0
+  }
+}
