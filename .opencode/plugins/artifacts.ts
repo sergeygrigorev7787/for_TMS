@@ -20,7 +20,6 @@ async function assertArtifactPermission(
     })
 }
 
-const LIMITS_FILE = path.resolve(process.cwd(), ".opencode", "artifact_limits.json")
 const DEFAULT_LIMITS = {
     max_file_bytes: 262144,
     max_summary_bytes: 65536,
@@ -31,19 +30,7 @@ const DEFAULT_LIMITS = {
 type ArtifactLimits = typeof DEFAULT_LIMITS
 
 async function loadArtifactLimits(): Promise<ArtifactLimits> {
-    try {
-        const raw = JSON.parse(await fs.readFile(LIMITS_FILE, "utf-8"))
-        const limits: ArtifactLimits = { ...DEFAULT_LIMITS }
-        for (const key of Object.keys(DEFAULT_LIMITS) as (keyof ArtifactLimits)[]) {
-            const value = raw?.[key]
-            if (typeof value === "number" && Number.isInteger(value) && value > 0) {
-                limits[key] = value
-            }
-        }
-        return limits
-    } catch {
-        return { ...DEFAULT_LIMITS }
-    }
+    return { ...DEFAULT_LIMITS }
 }
 
 function fileSizeLimit(fileName: string, limits: ArtifactLimits): number {
@@ -130,7 +117,7 @@ export default Plugin.define({
                     type: "object",
                     properties: {
                         runId: { type: "string", minLength: 1, description: "Идентификатор запуска пайплайна" },
-                        fileName: { type: "string", minLength: 1, description: "Имя файла (например, 00_1_stride_threat_model.json или summary.md)" },
+                        fileName: { type: "string", minLength: 1, description: "Имя файла (например, 00_security_requirements.json или summary.md)" },
                         content: { type: "string", minLength: 1, description: "Содержимое файла" }
                     },
                     required: ["runId", "fileName", "content"],

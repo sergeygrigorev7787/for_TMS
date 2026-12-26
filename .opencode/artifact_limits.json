@@ -1,7 +1,0 @@
-{
-  "max_file_bytes": 262144,
-  "max_summary_bytes": 65536,
-  "max_total_bytes": 1048576,
-  "max_string_chars": 65536,
-  "max_list_items": 1000
-}

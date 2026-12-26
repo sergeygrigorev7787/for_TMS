@@ -11,7 +11,7 @@ import re
 from pathlib import Path
 from typing import Any, Iterable
 
-from artifact_limits import DEFAULT_LIMITS, validate_limits_config
+
 
 SECRET_PATTERNS: list[tuple[str, re.Pattern[str]]] = [
     (
@@ -261,10 +261,10 @@ def validate_project_config(repo_root: Path) -> list[str]:
 
     contracts_dir = repo_root / ".opencode" / "skills" / "contracts"
     required_contracts = (
-        "00_3_confluence_publication.schema.json",
-        "01_3_requirements_review_final.schema.json",
-        "02_2_jira_tasks_created.schema.json",
-        "03_2_qase_test_model_created.schema.json",
+        "00_security_requirements.schema.json",
+        "01_requirements_review.schema.json",
+        "02_jira_tasks.schema.json",
+        "03_qase_test_model.schema.json",
         "wallet.schema.json",
         "state.schema.json",
     )
@@ -279,11 +279,11 @@ def validate_project_config(repo_root: Path) -> list[str]:
             errors.append(f"Контракт {name} невалиден: {exc}")
 
     contract_refs = {
-        ".opencode/skills/security-requirements-gathering/SKILL.md": ("00_3_confluence_publication.schema.json",),
-        ".opencode/skills/requirement-review/SKILL.md": ("01_3_requirements_review_final.schema.json",),
-        ".opencode/skills/task-design/SKILL.md": ("02_2_jira_tasks_created.schema.json",),
+        ".opencode/skills/security-requirements-gathering/SKILL.md": ("00_security_requirements.schema.json",),
+        ".opencode/skills/requirement-review/SKILL.md": ("01_requirements_review.schema.json",),
+        ".opencode/skills/task-design/SKILL.md": ("02_jira_tasks.schema.json",),
         ".opencode/skills/test-design/SKILL.md": (
-            "03_2_qase_test_model_created.schema.json",
+            "03_qase_test_model.schema.json",
             "wallet.schema.json",
         ),
         ".opencode/agents/qa-orchestrator.md": ("state.schema.json",),
@@ -297,29 +297,14 @@ def validate_project_config(repo_root: Path) -> list[str]:
             if ref not in text:
                 errors.append(f"{rel_path}: отсутствует ссылка на контракт {ref}")
 
-    limits_path = repo_root / ".opencode" / "artifact_limits.json"
-    if not limits_path.exists():
-        errors.append("Отсутствует .opencode/artifact_limits.json")
-    else:
-        try:
-            raw_limits = json.loads(limits_path.read_text(encoding="utf-8"))
-        except json.JSONDecodeError as exc:
-            errors.append(f"artifact_limits.json невалиден: {exc}")
-        else:
-            errors.extend(validate_limits_config(raw_limits))
-            if isinstance(raw_limits, dict):
-                missing = sorted(set(DEFAULT_LIMITS) - set(raw_limits))
-                unknown = sorted(set(raw_limits) - set(DEFAULT_LIMITS))
-                if missing:
-                    errors.append(f"artifact_limits.json: не заданы ключи {missing}")
-                if unknown:
-                    errors.append(f"artifact_limits.json: неизвестные ключи {unknown}")
-
     artifacts_plugin = repo_root / ".opencode" / "plugins" / "artifacts.ts"
-    if artifacts_plugin.exists():
+    if not artifacts_plugin.exists():
+        errors.append("Отсутствует .opencode/plugins/artifacts.ts")
+    else:
         plugin_text = artifacts_plugin.read_text(encoding="utf-8")
-        if "artifact_limits.json" not in plugin_text:
-            errors.append("artifacts.ts: не использует .opencode/artifact_limits.json")
+        for key in ("max_file_bytes", "max_summary_bytes", "max_total_bytes", "max_string_chars", "max_list_items"):
+            if key not in plugin_text:
+                errors.append(f"artifacts.ts: не задан встроенный лимит {key}")
 
     baseline_path = repo_root / "evals" / "baseline" / "token_baseline.json"
     if not baseline_path.exists():

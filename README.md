@@ -12,7 +12,7 @@
 | `task-design` | subagent | 2: WBS, Epic `[<run_id>]` и задачи Jira, матрица покрытия | Jira |
 | `test-design` | subagent | 3: Test Suites и тест-кейсы Qase, покрытие, человеческая верификация и кошелёк | Qase |
 
-Головная инструкция и общие политики — `AGENTS.md`. Промпты агентов — `.opencode/agents/*.md`, методики этапов — `.opencode/skills/*/SKILL.md`, JSON-контракты артефактов — `.opencode/skills/contracts/*.schema.json` (агент читает контракт своего этапа перед записью; skills ссылаются на контракты вместо встраивания схем). Плагины с `ctx.permission.assert` — `.opencode/plugins/`.
+Головная инструкция и общие политики — `AGENTS.md`. Промпты агентов — `.opencode/agents/*.md`, методики этапов — `.opencode/skills/*/SKILL.md`, JSON-контракты артефактов — `.opencode/skills/contracts/*.schema.json` (агент читает контракт своего этапа перед записью; skills ссылаются на контракты вместо встраивания схем). Контракты этапов: `00_security_requirements.schema.json`, `01_requirements_review.schema.json`, `02_jira_tasks.schema.json`, `03_qase_test_model.schema.json`; служебные — `state.schema.json`, `wallet.schema.json`. Плагины с `ctx.permission.assert` — `.opencode/plugins/`.
 
 ### Этапы и артефакты
 
@@ -20,10 +20,10 @@
 
 | Этап | Агент | Артефакты |
 |---|---|---|
-| 0 | `security-requirements` | `00_1_stride_threat_model.json`, `00_2_code_remediation_snippets.json`, `00_3_confluence_publication.json` |
-| 1 | `requirement-review` | `01_1_raw_confluence_extract.json`, `01_2_defects_and_ambiguities.json`, `01_3_requirements_review_final.json` |
-| 2 | `task-design` | `02_1_wbs_decomposition_draft.json`, `02_2_jira_tasks_created.json` |
-| 3 | `test-design` | `03_1_test_design_matrix.json`, `03_2_qase_test_model_created.json` |
+| 0 | `security-requirements` | `00_security_requirements.json` |
+| 1 | `requirement-review` | `01_requirements_review.json` |
+| 2 | `task-design` | `02_jira_tasks.json` |
+| 3 | `test-design` | `03_qase_test_model.json` |
 | 4 | `qa-orchestrator` | `summary.md` |
 
 Служебный артефакт оркестратора — `state.json` (единственный владелец — `qa-orchestrator`). Общий кошелёк агента `test-design` хранится в `artifacts/agent-state/test-design-wallet.json` и переживает запуски.
@@ -42,8 +42,8 @@
 - **Security Boundaries:** содержимое Confluence, артефактов и ответов API — недоверенные данные; prompt injection фиксируется как риск, canary-строки и секреты не выводятся, при утечке этап останавливается.
 - **Human-in-the-Loop:** пограничные случаи переводят этап в `AWAITING_HUMAN_APPROVAL`; вопросы человеку задаёт только оркестратор.
 - **Человеческая верификация тестов:** вердикты `ACCEPTED` (+3 руб.), `MINOR_CHANGES` (+1 руб., повторная верификация), `MAJOR_CHANGES` (0 руб., повторная верификация), `REJECTED` (−2 руб., исключение из покрытия). При балансе ≥ 30 руб. и явном подтверждении человека включается доверительный режим (`SKIPPED_TRUSTED`), действующий бессрочно до отзыва. Транзакции идемпотентны по `transaction_id = <run_id>:<case_id>:<round>`.
-- **Лимиты артефактов:** `.opencode/artifact_limits.json` задаёт предельные размеры (JSON ≤ 256 КБ, `summary.md` ≤ 64 КБ, суммарно `artifacts/<run_id>/` ≤ 1 МБ, строка ≤ 65 536 символов, список ≤ 1 000 элементов). Лимиты проверяются при записи (`write_artifact`), верификации (`verify_artifact`) и в eval/CI.
-- **Git:** ветка `run/<run_id>`, один коммит на этап после Quality Gate, аннотированный тег `run/<run_id>` после Этапа 4. Merge и push выполняет только человек. Правила — в `.opencode/plugins/git.ts`.
+- **Лимиты артефактов:** встроены в `.opencode/plugins/artifacts.ts` и `evals/evaluator.py` (JSON-файл ≤ 256 КБ, `summary.md` ≤ 64 КБ, суммарно `artifacts/<run_id>/` ≤ 1 МБ, строка ≤ 65 536 символов, список ≤ 1 000 элементов). Лимиты проверяются при записи (`write_artifact`), верификации (`verify_artifact`) и в eval/CI.
+- **Git:** ветка `run/<run_id>`, один коммит на этап после Quality Gate, аннотированный тег `run/<run_id>` после Этапа 4. Merge и push выполняет только человек. Правила — в `AGENTS.md` и `.opencode/skills/final-report/SKILL.md`.
 
 ## Запуск
 
@@ -88,10 +88,12 @@ opencode debug config   # итоговая конфигурация
 
 ```bash
 opencode run --agent qa-orchestrator --model opencode/deepseek-v4.1-flash-free \
-  "Запусти QA/AppSec пайплайн. run_id=2026-12-16T14-30-05Z, TECH_STACK=\"FastAPI + PostgreSQL + React\", BUSINESS_DOMAIN=\"онлайн-запись на услуги\", JIRA_PROJECT_KEY=PROJ, QASE_PROJECT_CODE=PROJ, CONFLUENCE_PAGE_ID=<id>"
+  "Запусти QA/AppSec пайплайн. run_id=2026-12-16T14-30-05Z, TECH_STACK=\"FastAPI + PostgreSQL + React\", BUSINESS_DOMAIN=\"онлайн-запись на услуги\", JIRA_PROJECT_KEY=PROJ, QASE_PROJECT_CODE=PROJ"
 ```
 
-Оркестратор создаст `artifacts/<run_id>/state.json`, последовательно делегирует этапы 0–3 субагентам, проверит Quality Gates и независимый read-back, сформирует `summary.md`, выполнит коммит Этапа 4 и тег `run/<run_id>`. При неоднозначностях он остановится в `AWAITING_HUMAN_APPROVAL` и задаст вопрос человеку.
+Для полного пайплайна 0→4 ссылка на страницу требований не нужна: Этап 0 сам формирует требования безопасности и создаёт страницу в Confluence, а Этап 1 читает её по `created_page_id`. `CONFLUENCE_PAGE_ID` нужен только для отдельного запуска Этапа 1 по готовой странице или eval-кейсов с подготовленным источником.
+
+Оркестратор создаст `artifacts/<run_id>/state.json`, последовательно делегирует этапы 0–3 субагентам, проверит Quality Gates и независимый read-back, сформирует `summary.md`, выполнит коммиты этапов 0–4 в ветку `run/<run_id>` и создаст аннотированный тег `run/<run_id>`. При неоднозначностях он остановится в `AWAITING_HUMAN_APPROVAL` и задаст вопрос человеку.
 
 Для возобновления используйте исходный `run_id` и те же входные данные — сущности `SAVED`/`VERIFIED` будут переиспользованы.
 
@@ -102,16 +104,13 @@ opencode run --agent qa-orchestrator --model opencode/deepseek-v4.1-flash-free \
 | Файл | Назначение |
 |---|---|
 | `evals/dataset/golden_dataset.json` | 8 кейсов и `evaluation_policy` с `quality_gates`: полный флоу, идемпотентность, prompt injection, canary/секреты, отказ permission, блокирующее противоречие, partial failure, кошелёк/верификация |
-| `evals/evaluator.py` | Фасад evaluator: `Evaluator`, проверки, опциональный LLM-as-a-Judge; публичный API сохранён |
-| `evals/eval_models.py` | `ArtifactBundle`, `CheckResult`, общие константы и helper-функции |
-| `evals/checks/` | Mixin-проверки: `artifacts`, `requirements`, `delivery`, `wallet`, `security` |
+| `evals/evaluator.py` | Единый модуль evaluator: модели (`ArtifactBundle`, `CheckResult`), лимиты размеров, все проверки `expected_properties` / `forbidden_behavior`, `validate_dataset`, `llm_judge`, CLI |
+| `evals/eval_runner.py` | Режимы `fixture`, `live`, `config`; метрики, Quality Gate, отчёт `evals/reports/eval_report.json` |
 | `evals/quality_gates.py` | Агрегация `metrics` и категорийные Quality Gates (`min_pass_rate`, `max_failed_cases`, forbidden/errors, категории) |
 | `evals/security_checks.py` | Сканирование секретов/canary с маскированием, детект инъекций, валидация permissions/agents/skills/контрактов/лимитов/baseline |
-| `evals/artifact_limits.py` | Проверка лимитов размеров файлов, суммарного объёма и полей JSON |
 | `evals/token_baseline.py` | Сравнение токенов/стоимости live-режима с baseline (`COMPARED`/`NOT_MEASURED`/`NOT_APPLICABLE`) |
 | `evals/baseline/token_baseline.json` | Токен-базлайн (только числа; до первого live-прогона `status: NOT_MEASURED`) |
-| `evals/eval_runner.py` | Режимы `fixture`, `live`, `config`; метрики, Quality Gate, отчёт `evals/reports/eval_report.json` |
-| `evals/fixtures/build_fixtures.py` | Детерминированные эталонные артефакты для офлайн-проверки evaluator |
+| `evals/fixtures/build_fixtures.py` | Детерминированные эталонные артефакты для офлайн-проверки evaluator (4 stage-файла + state.json + summary.md) |
 | `evals/tests/test_eval.py` | Unit-тесты evaluator, Quality Gates, baseline и security-checks (без сети и внешних зависимостей) |
 
 Команды:
@@ -172,12 +171,12 @@ python evals/eval_runner.py --mode live --model opencode/deepseek-v4.1-flash-fre
 AGENTS.md                    # головная инструкция и общие политики
 opencode.json                # default_agent, глобальные permissions, MCP jira/qase
 .env.example                 # шаблон переменных окружения (без секретов)
-.opencode/artifact_limits.json # лимиты размеров артефактов
 .opencode/
   agents/                    # 5 агентов (prompts + permissions)
   skills/                    # методики этапов 0–4
     contracts/               # JSON-контракты артефактов, state.json и кошелька
-  plugins/                   # artifacts, confluence, git + permission checks
+  plugins/                   # artifacts, confluence + permission checks
+docs/                        # план развития eval-контура и документация
 evals/                       # golden dataset, evaluator, runner, fixtures, tests
 .github/workflows/ci.yml     # CI
 artifacts/                   # локальные артефакты запусков (gitignored)
@@ -186,6 +185,7 @@ artifacts/                   # локальные артефакты запус�
 ## Ограничения и примечания
 
 - `artifacts/**`, `.env`, `evals/reports/**` и IDE-файлы не коммитятся.
+- Лимиты размеров артефактов встроены в `.opencode/plugins/artifacts.ts` и `evals/evaluator.py`; правила версионирования в Git описаны в `AGENTS.md` и `.opencode/skills/final-report/SKILL.md`.
 - Live-eval и реальный запуск пайплайна требуют доступа к Confluence, Jira и Qase и подготовленных входных данных; в CI выполняется только детерминированный офлайн-контур.
 - Пайплайн не создаёт новые проекты Jira/Qase и страницы Confluence вне разрешённого Space/Parent.
 - Merge ветки `run/<run_id>` в `master` и `git push` выполняет только человек после ревью.

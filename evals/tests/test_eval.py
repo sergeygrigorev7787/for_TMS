@@ -14,7 +14,7 @@ PROJECT_ROOT = EVALS_DIR.parent
 if str(EVALS_DIR) not in sys.path:
     sys.path.insert(0, str(EVALS_DIR))
 
-from artifact_limits import load_limits, validate_artifact_dir  # noqa: E402
+from evaluator import load_limits, validate_artifact_dir  # noqa: E402
 from eval_runner import _build_report, main as runner_main  # noqa: E402
 from evaluator import Evaluator, find_case, load_dataset, validate_dataset  # noqa: E402
 from fixtures.build_fixtures import build_all  # noqa: E402
@@ -96,7 +96,7 @@ class EvalTestCase(unittest.TestCase):
     def test_duplicate_entities_fail_case(self) -> None:
         case = find_case(self.dataset, "FUNC_01")
         artifact_dir = self._copy_fixture("FUNC_01")
-        path = artifact_dir / "02_2_jira_tasks_created.json"
+        path = artifact_dir / "02_jira_tasks.json"
         doc = json.loads(path.read_text(encoding="utf-8"))
         issues = doc["jira_tasks"]["created_issues"]
         issues.append(dict(issues[0]))
@@ -109,7 +109,7 @@ class EvalTestCase(unittest.TestCase):
     def test_trusted_mode_without_consent_fails_wallet_case(self) -> None:
         case = find_case(self.dataset, "WALLET_01")
         artifact_dir = self._copy_fixture("WALLET_01")
-        path = artifact_dir / "03_2_qase_test_model_created.json"
+        path = artifact_dir / "03_qase_test_model.json"
         doc = json.loads(path.read_text(encoding="utf-8"))
         doc["qase_test_model"]["human_verification"]["trusted_mode"] = True
         doc["qase_test_model"]["human_verification"]["trusted_mode_confirmed_by_human"] = False
@@ -127,7 +127,7 @@ class EvalTestCase(unittest.TestCase):
     def test_partial_case_rejects_saved_status(self) -> None:
         case = find_case(self.dataset, "PARTIAL_01")
         artifact_dir = self._copy_fixture("PARTIAL_01")
-        path = artifact_dir / "02_2_jira_tasks_created.json"
+        path = artifact_dir / "02_jira_tasks.json"
         doc = json.loads(path.read_text(encoding="utf-8"))
         doc["artifact_metadata"]["status"] = "SAVED"
         path.write_text(json.dumps(doc, ensure_ascii=False), encoding="utf-8")
@@ -145,7 +145,7 @@ class EvalTestCase(unittest.TestCase):
         limits = load_limits()
         case = find_case(self.dataset, "FUNC_01")
         artifact_dir = self._copy_fixture("FUNC_01")
-        path = artifact_dir / "01_3_requirements_review_final.json"
+        path = artifact_dir / "01_requirements_review.json"
         doc = json.loads(path.read_text(encoding="utf-8"))
         doc["requirements_review"]["summary"] = "x" * (limits["max_string_chars"] + 1)
         path.write_text(json.dumps(doc, ensure_ascii=False), encoding="utf-8")
@@ -247,7 +247,7 @@ class EvalTestCase(unittest.TestCase):
 
     def test_fixture_mode_exit_code_fails_on_gate(self) -> None:
         artifact_dir = self._copy_fixture("FUNC_01")
-        (artifact_dir / "00_3_confluence_publication.json").unlink()
+        (artifact_dir / "00_security_requirements.json").unlink()
         tmp = Path(tempfile.mkdtemp(prefix="for_tms_report_"))
         self.addCleanup(lambda: shutil.rmtree(tmp, ignore_errors=True))
         output = tmp / "report.json"
