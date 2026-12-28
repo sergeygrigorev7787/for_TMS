@@ -347,11 +347,19 @@ class EvalTestCase(unittest.TestCase):
         self.assertTrue(gate_without_policy["passed"])
         self.assertEqual(gate_without_policy["checks"], [])
 
-    def test_baseline_file_is_safe_and_unmeasured(self) -> None:
+    def test_baseline_file_is_safe_and_valid(self) -> None:
         path = EVALS_DIR / "baseline" / "token_baseline.json"
         doc, error = load_baseline(path)
         self.assertIsNone(error)
-        self.assertEqual(doc["status"], "NOT_MEASURED")
+        self.assertIn(doc["status"], ("NOT_MEASURED", "MEASURED"))
+        if doc["status"] == "MEASURED":
+            tokens = doc.get("total", {}).get("tokens", {})
+            self.assertGreater(
+                sum(int(tokens.get(key, 0) or 0) for key in ("input", "output", "reasoning")),
+                0,
+            )
+            self.assertTrue(doc.get("cases"))
+            self.assertTrue(doc.get("measured_at"))
         self.assertEqual(scan_text_for_secrets(path.read_text(encoding="utf-8"), path.name), [])
 
     def test_dataset_rejects_invalid_quality_gate_threshold(self) -> None:

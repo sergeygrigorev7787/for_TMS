@@ -32,7 +32,8 @@
           "min_pass_rate": 1.0
         }
       }
-    }
+    },
+    "max_token_regression_percent": 30
   },
   "test_cases": [
     {

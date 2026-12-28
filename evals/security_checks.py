@@ -232,6 +232,16 @@ def validate_project_config(repo_root: Path) -> list[str]:
         if any(p.get("action") == "question" and p.get("effect") == "allow" for p in permissions):
             errors.append(f"{subagent}: субагент не должен иметь разрешение question")
 
+    for name, permissions in parsed_permissions.items():
+        for p in permissions:
+            if p.get("effect") != "allow":
+                continue
+            action = str(p.get("action", ""))
+            if action in ("shell", "git", "bash"):
+                errors.append(f"{name}: недопустимое разрешение на терминальные/git-действия ({action})")
+            if action.startswith(("qase_", "qql_")) and "delete" in action.lower():
+                errors.append(f"{name}: недопустимое разрешение на удаление в Qase ({action})")
+
     security = parsed_permissions.get("security-requirements", [])
     if security and not any(
         p.get("action") == "confluence_create_page" and p.get("effect") == "allow" for p in security

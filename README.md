@@ -6,7 +6,7 @@
 
 | Агент | Режим | Этап | Внешняя запись |
 |---|---|---|---|
-| `qa-orchestrator` | primary | 0–4: оркестрация, `state.json`, Quality Gates, независимый read-back, `summary.md`, git-коммиты/тег, вопросы человеку | нет |
+| `qa-orchestrator` | primary | 0–4: оркестрация, `state.json`, Quality Gates, независимый read-back, `summary.md`, вопросы человеку | нет |
 | `security-requirements` | subagent | 0: STRIDE / OWASP Top 10:2021, примеры безопасного кода, публикация в Confluence | Confluence |
 | `requirement-review` | subagent | 1: извлечение требований `REQ-NNN`, дефекты/неоднозначности, Health Score и Quality Gate | нет |
 | `task-design` | subagent | 2: WBS, Epic `[<run_id>]` и задачи Jira, матрица покрытия | Jira |
@@ -43,7 +43,7 @@
 - **Human-in-the-Loop:** пограничные случаи переводят этап в `AWAITING_HUMAN_APPROVAL`; вопросы человеку задаёт только оркестратор.
 - **Человеческая верификация тестов:** вердикты `ACCEPTED` (+3 руб.), `MINOR_CHANGES` (+1 руб., повторная верификация), `MAJOR_CHANGES` (0 руб., повторная верификация), `REJECTED` (−2 руб., исключение из покрытия). При балансе ≥ 30 руб. и явном подтверждении человека включается доверительный режим (`SKIPPED_TRUSTED`), действующий бессрочно до отзыва. Транзакции идемпотентны по `transaction_id = <run_id>:<case_id>:<round>`.
 - **Лимиты артефактов:** встроены в `.opencode/plugins/artifacts.ts` и `evals/evaluator.py` (JSON-файл ≤ 256 КБ, `summary.md` ≤ 64 КБ, суммарно `artifacts/<run_id>/` ≤ 1 МБ, строка ≤ 65 536 символов, список ≤ 1 000 элементов). Лимиты проверяются при записи (`write_artifact`), верификации (`verify_artifact`) и в eval/CI.
-- **Git:** ветка `run/<run_id>`, один коммит на этап после Quality Gate, аннотированный тег `run/<run_id>` после Этапа 4. Merge и push выполняет только человек. Правила — в `AGENTS.md` и `.opencode/skills/final-report/SKILL.md`.
+- **Git:** git-операции пайплайном не выполняются (у агентов нет shell/git-доступа) и передаются человеку; агент не создаёт ветки, коммиты и теги. Рекомендуемая схема для изменений конфигурации: ветка `run/<run_id>`, один финальный коммит `[<run_id>] final: ...` и аннотированный тег `run/<run_id>`; merge и push выполняет только человек. Артефакты запуска не версионируются. Правила — в `AGENTS.md` и `.opencode/skills/final-report/SKILL.md`.
 
 ## Запуск
 
@@ -93,7 +93,7 @@ opencode run --agent qa-orchestrator --model opencode/deepseek-v4.1-flash-free \
 
 Для полного пайплайна 0→4 ссылка на страницу требований не нужна: Этап 0 сам формирует требования безопасности и создаёт страницу в Confluence, а Этап 1 читает её по `created_page_id`. `CONFLUENCE_PAGE_ID` нужен только для отдельного запуска Этапа 1 по готовой странице или eval-кейсов с подготовленным источником.
 
-Оркестратор создаст `artifacts/<run_id>/state.json`, последовательно делегирует этапы 0–3 субагентам, проверит Quality Gates и независимый read-back, сформирует `summary.md`, выполнит коммиты этапов 0–4 в ветку `run/<run_id>` и создаст аннотированный тег `run/<run_id>`. При неоднозначностях он остановится в `AWAITING_HUMAN_APPROVAL` и задаст вопрос человеку.
+Оркестратор создаст `artifacts/<run_id>/state.json`, последовательно делегирует этапы 0–3 субагентам, проверит Quality Gates и независимый read-back, сформирует `summary.md` и зафиксирует, что git-операции переданы человеку. При неоднозначностях он остановится в `AWAITING_HUMAN_APPROVAL` и задаст вопрос человеку.
 
 Для возобновления используйте исходный `run_id` и те же входные данные — сущности `SAVED`/`VERIFIED` будут переиспользованы.
 
@@ -109,7 +109,7 @@ opencode run --agent qa-orchestrator --model opencode/deepseek-v4.1-flash-free \
 | `evals/quality_gates.py` | Агрегация `metrics` и категорийные Quality Gates (`min_pass_rate`, `max_failed_cases`, forbidden/errors, категории) |
 | `evals/security_checks.py` | Сканирование секретов/canary с маскированием, детект инъекций, валидация permissions/agents/skills/контрактов/лимитов/baseline |
 | `evals/token_baseline.py` | Сравнение токенов/стоимости live-режима с baseline (`COMPARED`/`NOT_MEASURED`/`NOT_APPLICABLE`) |
-| `evals/baseline/token_baseline.json` | Токен-базлайн (только числа; до первого live-прогона `status: NOT_MEASURED`) |
+| `evals/baseline/token_baseline.json` | Токен-базлайн (только числа; `status: MEASURED` после live-калибровки на `SEC_01` и `GATE_01`, порог регрессии 30%) |
 | `evals/fixtures/build_fixtures.py` | Детерминированные эталонные артефакты для офлайн-проверки evaluator (4 stage-файла + state.json + summary.md) |
 | `evals/tests/test_eval.py` | Unit-тесты evaluator, Quality Gates, baseline и security-checks (без сети и внешних зависимостей) |
 

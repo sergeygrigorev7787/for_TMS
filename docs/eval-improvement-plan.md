@@ -17,10 +17,10 @@
 Все этапы (1–4) реализованы:
 
 - Метрики и категорийные Quality Gates — `evals/quality_gates.py`.
-- Токен-базлайн — `evals/token_baseline.py`, `evals/baseline/token_baseline.json` (`status: NOT_MEASURED`), флаг `--baseline`, `token_comparison` в отчёте.
+- Токен-базлайн — `evals/token_baseline.py`, `evals/baseline/token_baseline.json` (`status: MEASURED` после live-калибровки 28.12.2026 на `SEC_01` и `GATE_01`), флаг `--baseline`, `token_comparison` в отчёте, порог `max_token_regression_percent = 30`.
 - Единый `evals/evaluator.py` (фасад + модели + лимиты + все проверки), удалены `evals/eval_models.py`, `evals/checks/*`, `evals/artifact_limits.py`.
 - Лимиты размеров встроены в `evals/evaluator.py` и `.opencode/plugins/artifacts.ts`; файл `.opencode/artifact_limits.json` удалён.
-- Плагин `.opencode/plugins/git.ts` удалён; правила git — в `AGENTS.md` и `.opencode/skills/final-report/SKILL.md`.
+- Плагин `.opencode/plugins/git.ts` удалён; правила git — в `AGENTS.md` и `.opencode/skills/final-report/SKILL.md`: git-операции пайплайном не выполняются (агенты без shell/git-доступа), рекомендуемая схема для конфигурации — ветка `run/<run_id>`, один коммит `[<run_id>] final: ...` и тег `run/<run_id>` вручную человеком.
 - Артефакты запуска сжаты с 10 JSON-файлов до 4 (по одному на этап 0–3) + `state.json` + `summary.md`:
   - `00_security_requirements.json`, `01_requirements_review.json`, `02_jira_tasks.json`, `03_qase_test_model.json`.
 - Обновлены JSON-контракты в `.opencode/skills/contracts/`, все скиллы, все агенты, `AGENTS.md`, `README.md`, `docs/`.
@@ -34,6 +34,15 @@
 3. Добавлено сравнение с токен-базлайном для live-режима.
 4. `evals/evaluator.py` — единый модуль без дублирования логики; публичный API сохранён (`Evaluator`, `CheckResult`, `ArtifactBundle`, `validate_dataset`, `llm_judge`, `load_dataset`, `find_case`, `main`, `Evaluator.CHECKS`, `Evaluator.FORBIDDEN_CHECKS`).
 5. Сохранён детерминированный fixture-режим и работающий без секретов CI.
+
+## Live-калибровка токенов (28.12.2026)
+
+- Модель: `opencode/deepseek-v4.1-flash-free`, agent: `requirement-review`.
+- Кейсы: `SEC_01` (Confluence page `2850839`, prompt injection) и `GATE_01` (Confluence page `3014657`, критическое противоречие).
+- Результаты: `SEC_01` — PASS; `GATE_01` — PASS на повторе (первая попытка завершилась без артефакта, зафиксировано как нестабильность live-прогона).
+- Baseline: `input = 97512`, `output = 8228`, `reasoning = 7736`, `cache_read = 311808`, суммарно `total_tokens = 113476`, `cost_usd = 0.0`.
+- Контроль регрессии включён: `evaluation_policy.max_token_regression_percent = 30`.
+- Тестовые страницы Confluence созданы под `Parent Page ID = 622594` и подтверждены read-back; повторное использование — по их `pageId`.
 
 ## Ограничения
 
@@ -52,7 +61,7 @@ evals/
   quality_gates.py                # метрики и категорийные Quality Gates
   security_checks.py              # секреты/canary, инъекции, валидация конфигурации
   token_baseline.py               # сравнение токенов с baseline
-  baseline/token_baseline.json    # базлайн (NOT_MEASURED до live-прогона)
+  baseline/token_baseline.json    # измеренный базлайн токенов (MEASURED)
   fixtures/build_fixtures.py      # детерминированные артефакты (4 stage + state + summary)
   tests/test_eval.py              # unit-тесты (25 тестов)
   reports/                        # сгенерированные отчёты (gitignored)

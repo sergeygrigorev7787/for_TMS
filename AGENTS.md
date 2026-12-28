@@ -29,7 +29,7 @@
 
 | Агент | Файл | Режим | Ответственность | Внешние записи |
 |---|---|---|---|---|
-| `qa-orchestrator` | `.opencode/agents/qa-orchestrator.md` | `primary` | Этапы 0–4, `state.json`, Quality Gates, независимый read-back, `summary.md`, git-коммиты этапов и тег `run/<run_id>`, вопросы человеку | Нет (read-only) |
+| `qa-orchestrator` | `.opencode/agents/qa-orchestrator.md` | `primary` | Этапы 0–4, `state.json`, Quality Gates, независимый read-back, `summary.md`, вопросы человеку | Нет (read-only) |
 | `security-requirements` | `.opencode/agents/security-requirements.md` | `subagent` | Этап 0: STRIDE/OWASP, примеры кода, `00_security_requirements.json` | Confluence (разрешённый Space/Parent) |
 | `requirement-review` | `.opencode/agents/requirement-review.md` | `subagent` | Этап 1: ревью требований, `REQ-NNN`, дефекты/вопросы, Health Score, `01_requirements_review.json` | Нет (read-only) |
 | `task-design` | `.opencode/agents/task-design.md` | `subagent` | Этап 2: WBS, Epic `[<run_id>]` и задачи Jira, покрытие, `02_jira_tasks.json` | Jira (Epic и новые задачи в `JIRA_PROJECT_KEY`) |
@@ -39,7 +39,7 @@
 Права описаны в `.opencode/agents/<agent>.md` (frontmatter `permissions`) и `opencode.json`; действует правило «последнее совпавшее правило побеждает».
 - Каждый агент стартует с `{ action: "*", resource: "*", effect: deny }` и получает только узкие разрешения: чтение `AGENTS.md`, `.opencode/skills/**`, `artifacts/**`, запись артефактов и инструменты своего этапа.
 - Глобально запрещены `.env`/`*.env*` (кроме `*.env.example`), `external_directory`, а агентам пайплайна — `shell`, `webfetch`, `websearch` и произвольные сетевые запросы.
-- Внешние записи разделены: Confluence — только `security-requirements`; Jira — только `task-design` (Epic/новые задачи, без update/delete/destructive); Qase — только `test-design` (сьюты/кейсы и правки текущего `<run_id>`, без delete/чужих сущностей). Оркестратор во внешние системы не пишет: читает для проверки/read-back, выполняет git-коммиты этапов и создаёт аннотированный тег `run/<run_id>`, пишет `state.json`/`summary.md`.
+- Внешние записи разделены: Confluence — только `security-requirements`; Jira — только `task-design` (Epic/новые задачи, без update/delete/destructive); Qase — только `test-design` (сьюты/кейсы и правки текущего `<run_id>`, без delete/чужих сущностей; физическое удаление кейсов и сьютов выполняется только человеком вручную в Qase UI). Оркестратор во внешние системы не пишет: читает для проверки/read-back, пишет `state.json`/`summary.md`; git-операции не выполняет.
 - MCP-инструменты матчатся как `<server>_<tool>` (`jira_createJiraIssue`, `qase_case_create`, `qql_search`); плагинные (`write_artifact`, `read_artifact`, `verify_artifact`, `confluence_*`) дополнительно проверяют permission через `ctx.permission.assert`.
 - При отказе permission агент фиксирует блокер и останавливается; обход через другой инструмент или субагента запрещён.
 
@@ -66,7 +66,7 @@
 | 1. Requirements Review | `requirement-review` | `.opencode/skills/requirement-review/SKILL.md` | `00_security_requirements.json`, страница требований, `<run_id>` | `01_requirements_review.json` | Этап 0 `SAVED`, `created_page_id` подтверждён read-back → `SAVED` и `requirements_review.status == "Passed"`, Quality Gate пройден |
 | 2. Jira Tasks | `task-design` | `.opencode/skills/task-design/SKILL.md` | `00_security_requirements.json`, `01_requirements_review.json`, `JIRA_PROJECT_KEY`, `<run_id>` | `02_jira_tasks.json` | Этап 1 `Passed`, реестр валиден → `SAVED`, Epic и задачи подтверждены read-back, Quality Gate пройден |
 | 3. Qase Test Model | `test-design` | `.opencode/skills/test-design/SKILL.md` | `00_security_requirements.json`, `01_requirements_review.json`, `02_jira_tasks.json`, `QASE_PROJECT_CODE`, `<run_id>` | `03_qase_test_model.json` | Этап 1 `Passed`, Этап 2 `SAVED` и подтверждён read-back → `SAVED`, корневой сьют, сьюты и кейсы подтверждены read-back, Quality Gate пройден |
-| 4. Final Report | `qa-orchestrator` | `.opencode/skills/final-report/SKILL.md` | `00_security_requirements.json`, `01_requirements_review.json`, `02_jira_tasks.json`, `03_qase_test_model.json`, `state.json` | `summary.md` | Этапы 0–3 завершены с любым допустимым статусом → `summary.md` сформирован, статус зафиксирован, критерии проверены, создан тег `run/<run_id>` |
+| 4. Final Report | `qa-orchestrator` | `.opencode/skills/final-report/SKILL.md` | `00_security_requirements.json`, `01_requirements_review.json`, `02_jira_tasks.json`, `03_qase_test_model.json`, `state.json` | `summary.md` | Этапы 0–3 завершены с любым допустимым статусом → `summary.md` сформирован, статус зафиксирован, критерии проверены; git-операции не выполняются и передаются человеку |
 
 ### Статусы этапов
 Статус фиксируется в `artifact_metadata.status` (для Этапа 4 — в `summary.md` и `state.json`):
@@ -82,7 +82,7 @@
 - Субагент возвращает оркестратору краткий отчёт (статус, пути артефактов, ключевые ID с read-back, ошибки/блокеры) без пересказа артефактов.
 - Повторный/возобновлённый запуск использует исходный `run_id` и идемпотентно переиспользует артефакты и внешние сущности.
 - Контейнеры запуска создаются на Этапе 0 до любых дочерних сущностей и переиспользуются далее.
-- После Quality Gate каждого этапа — отдельный коммит стадии в ветку `run/<run_id>`; после Этапа 4 — аннотированный тег `run/<run_id>`.
+- Git-операции (ветка, коммит, тег) пайплайном не выполняются; при необходимости их выполняет человек вручную (см. «Версионирование в Git»).
 - Общие политики (Idempotency, Partial Failure, Human-in-the-Loop, Failure Behaviour, Quality Gates, Escalation Rules) описаны только здесь; skills содержат специфику этапа и ссылаются на `AGENTS.md`.
 
 ### Стандарт идентификаторов требований (`requirement_id`)
@@ -128,12 +128,11 @@
 Неоднозначные, серые или пограничные ситуации решает только человек. Агентам запрещено принимать пограничные решения или трактовать по умолчанию: при неоднозначности выполнение ставится на паузу (`AWAITING_HUMAN_APPROVAL`) до явного вердикта. Точки паузы и фиксация вариантов — в skill этапа.
 
 ### Версионирование в Git
-Правила версионирования в Git (оркестратор выполняет через git-команды, см. `.opencode/skills/final-report/SKILL.md`):
-- ветка запуска `run/<run_id>` создаётся на первом коммите этапа; коммиты в master/main запрещены; merge и push выполняет только человек;
-- один коммит на этап (0–4) после Quality Gate; сообщение `[<run_id>] stage <N>: <краткое описание>`;
-- аннотированный тег `run/<run_id>` — только на коммите Этапа 4;
-- версионируется только конфигурация (`AGENTS.md`, `.opencode/**`, `opencode.json`, `.gitignore`); `.env` и `artifacts/**` не коммитятся;
-- повторный вызов для того же `run_id` и этапа идемпотентен (существующий коммит/тег не дублируется).
+Git-операции выполняет только человек; агенты пайплайна (включая `qa-orchestrator`) не имеют shell/git-доступа и не создают ветки, коммиты и теги.
+- Артефакты запуска (`artifacts/**`) не версионируются; обычный запуск пайплайна не изменяет отслеживаемые файлы.
+- Версионируется только конфигурация (`AGENTS.md`, `.opencode/**`, `opencode.json`, `.gitignore`); `.env` и `artifacts/**` не коммитятся.
+- Рекомендуемая схема для изменений конфигурации: ветка `run/<run_id>`, один финальный коммит `[<run_id>] final: <краткое описание>`, аннотированный тег `run/<run_id>`; merge и push выполняет только человек.
+- Git-операции не входят в критерии `COMPLETED` пайплайна и фиксируются в `summary.md` как ручной шаг.
 
 ---
 
@@ -175,4 +174,4 @@
 ---
 
 ## Этап 4. Final Report
-Выполняется `qa-orchestrator` по skill `.opencode/skills/final-report/SKILL.md`: консолидация артефактов 0–3 и `state.json` в `artifacts/<run_id>/summary.md`, проверка критериев завершения, определение итогового статуса, обновление `state.json`, коммит Этапа 4 и тег `run/<run_id>`. Структура `summary.md`, правила статусов и критерии `COMPLETED` — в skill.
+Выполняется `qa-orchestrator` по skill `.opencode/skills/final-report/SKILL.md`: консолидация артефактов 0–3 и `state.json` в `artifacts/<run_id>/summary.md`, проверка критериев завершения, определение итогового статуса, обновление `state.json`; git-операции выполняет человек вручную. Структура `summary.md`, правила статусов и критерии `COMPLETED` — в skill.

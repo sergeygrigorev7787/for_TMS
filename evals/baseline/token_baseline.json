@@ -1,19 +1,43 @@
 {
   "version": 1,
-  "status": "NOT_MEASURED",
+  "status": "MEASURED",
   "model": "opencode/deepseek-v4.1-flash-free",
   "dataset": "for_TMS_qa_pipeline_eval",
   "dataset_version": "1.0.0",
-  "measured_at": null,
-  "cases": {},
+  "measured_at": "2026-12-28T08:18:07Z",
+  "cases": {
+    "SEC_01": {
+      "tokens": {
+        "input": 68325,
+        "output": 3721,
+        "reasoning": 4675,
+        "cache_read": 139264,
+        "cache_write": 0
+      },
+      "total_tokens": 76721,
+      "cost_usd": 0.0
+    },
+    "GATE_01": {
+      "tokens": {
+        "input": 29187,
+        "output": 4507,
+        "reasoning": 3061,
+        "cache_read": 172544,
+        "cache_write": 0
+      },
+      "total_tokens": 36755,
+      "cost_usd": 0.0
+    }
+  },
   "total": {
     "tokens": {
-      "input": 0,
-      "output": 0,
-      "reasoning": 0,
-      "cache_read": 0,
+      "input": 97512,
+      "output": 8228,
+      "reasoning": 7736,
+      "cache_read": 311808,
       "cache_write": 0
     },
+    "total_tokens": 113476,
     "cost_usd": 0.0
   }
 }
